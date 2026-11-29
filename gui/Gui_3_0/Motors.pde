@@ -54,10 +54,13 @@ boolean AUTOMATION_FOLLOW_HAND_MOVES = true;
 boolean motorsBarsSynced = false; // first live reading adopted as the targets (see motorsTick)
 final int LIVE_DRAG_SEND_MS = 50;       // fastest rate a dragged slider is sent
 final int TORQUE_SEND_MS = 80;          // fastest rate a torque slider is sent
-// Hand move: how long a pushed joint must be held still at its new angle
-// before it becomes the motor's new goal ("hand_adapt_ms" in local_config.json).
-int HAND_ADAPT_MS = 2500;
-long[] motorStillSinceMs = new long[MOTOR_COUNT];
+// Hand move: the original rule (3 still readings in a row) is unchanged; after
+// it, the new angle is kept only HAND_EXTRA_MS later - unless the joint moved
+// more than LIVE_FOLLOW_DEG meanwhile, which starts the rule over
+// ("hand_extra_ms" in local_config.json; 0 = exactly as before 2026-11-29).
+int HAND_EXTRA_MS = 1000;
+long[] motorAdoptDueMs = new long[MOTOR_COUNT];   // 0 = not waiting
+float[] motorAdoptAngle = new float[MOTOR_COUNT];
 
 int[] motorTorquePct = new int[MOTOR_COUNT];
 float[] motorLastSentDeg = new float[MOTOR_COUNT];
@@ -560,14 +563,25 @@ void motorsTick() {
       motorPushCount[i] = 0;
       motorHandMoved[i] = true;
       motorRestCount[i] = 0;
-      motorStillSinceMs[i] = now;
+      motorAdoptDueMs[i] = 0; // a new push: no old wait left over
     }
 
-    // Being moved by hand: wait until it has been held still for HAND_ADAPT_MS,
-    // then hold it there. (Was 3 readings, ~0.7 s - so a plain HOLD of the arm
-    // already made it take the new angle. Now it needs a longer, deliberate pose.)
-    if (moving) motorStillSinceMs[i] = now;
-    if (now - motorStillSinceMs[i] >= HAND_ADAPT_MS) {
+    // Being moved by hand: wait until it's held still, then hold it there.
+    // (+ HAND_EXTRA_MS, see above)
+    if (motorAdoptDueMs[i] > 0) {
+      if (abs(actual - motorAdoptAngle[i]) > LIVE_FOLLOW_DEG) { motorAdoptDueMs[i] = 0; motorRestCount[i] = 0; continue; }
+      if (now < motorAdoptDueMs[i]) continue;
+      motorAdoptDueMs[i] = 0;
+      motorRestCount[i] = 3; // go on below: keep the angle now
+    } else {
+      motorRestCount[i] = moving ? 0 : motorRestCount[i] + 1;
+      if (motorRestCount[i] >= 3 && HAND_EXTRA_MS > 0) {
+        motorAdoptDueMs[i] = now + HAND_EXTRA_MS;
+        motorAdoptAngle[i] = actual;
+        continue;
+      }
+    }
+    if (motorRestCount[i] >= 3) {
       // The goal is simply where you left it (the firmware's I term removes
       // gravity droop, so it stays put).
       motorsSendOneGoal(i, clampJoint(actual)); // past a limit by hand -> holds AT the limit

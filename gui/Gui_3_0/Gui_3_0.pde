@@ -106,7 +106,7 @@ void loadLocalConfig() {
     if (c.hasKey("designer_candidates")) DESIGNER_CANDIDATES = constrain(c.getInt("designer_candidates"), 1, 2);
     if (c.hasKey("load_color_gain")) LOAD_COLOR_GAIN = constrain(c.getFloat("load_color_gain"), 1, LOAD_GAIN_MAX);
     if (c.hasKey("overload_confirm_readings")) OVERLOAD_CONFIRM_READINGS = max(1, c.getInt("overload_confirm_readings"));
-    if (c.hasKey("hand_adapt_ms")) HAND_ADAPT_MS = max(300, c.getInt("hand_adapt_ms"));
+    if (c.hasKey("hand_extra_ms")) HAND_EXTRA_MS = max(0, c.getInt("hand_extra_ms"));
     if (c.hasKey("touch_load_pct")) TOUCH_LOAD_PCT = max(1, c.getFloat("touch_load_pct"));
     if (c.hasKey("touch_hold_ms")) TOUCH_HOLD_MS = max(100, c.getInt("touch_hold_ms"));
     if (c.hasKey("swing_min_deg")) SWING_MIN_DEG = max(0.5, c.getFloat("swing_min_deg"));

@@ -4,7 +4,7 @@
   "base_block_first": true,
   "hand_move_threshold_deg": 2,
   "hand_move_confirm_readings": 1,
-  "hand_adapt_ms": 2500,
+  "hand_extra_ms": 1000,
   "touch_load_pct": 10,
   "touch_hold_ms": 1000,
   "swing_min_deg": 4,
