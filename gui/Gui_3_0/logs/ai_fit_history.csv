@@ -122,3 +122,6 @@ timestamp,shape_name,refine_attempt,fit_quality
 2026-11-26 13:14:22,chain drape,0,0.301
 2026-11-26 13:14:22,chain drape,0,0.202
 2026-11-26 13:14:44,chain drape,1,0.429
+2026-11-29 14:44:41,nunchuck,0,0.321
+2026-11-29 14:44:41,nunchuck,0,0.493
+2026-11-29 14:45:02,nunchuck,1,1.630

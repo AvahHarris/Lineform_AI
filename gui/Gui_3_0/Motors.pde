@@ -54,6 +54,10 @@ boolean AUTOMATION_FOLLOW_HAND_MOVES = true;
 boolean motorsBarsSynced = false; // first live reading adopted as the targets (see motorsTick)
 final int LIVE_DRAG_SEND_MS = 50;       // fastest rate a dragged slider is sent
 final int TORQUE_SEND_MS = 80;          // fastest rate a torque slider is sent
+// Hand move: how long a pushed joint must be held still at its new angle
+// before it becomes the motor's new goal ("hand_adapt_ms" in local_config.json).
+int HAND_ADAPT_MS = 2500;
+long[] motorStillSinceMs = new long[MOTOR_COUNT];
 
 int[] motorTorquePct = new int[MOTOR_COUNT];
 float[] motorLastSentDeg = new float[MOTOR_COUNT];
@@ -421,6 +425,7 @@ void motorsTick() {
 
   // Overload protection: any motor at >= 95% torque -> Manipulation mode (Modes.pde).
   modesCheckOverload();
+  touchUpdate();          // TAP / HOLD from the loads (Touch.pde)
 
   // Manipulation mode: motors limp, bars just follow the real angles (Modes.pde).
   if (manipulationMode) {
@@ -480,6 +485,7 @@ void motorsTick() {
     motorActualDeg[i] = r[i];
   }
   motorActualMs = now;
+  touchSwingReading(r, now); // SWING: joint going back and forth (Touch.pde)
   if (aiAnimating) return;
 
   if (!AUTOMATION_FOLLOW_HAND_MOVES) {
@@ -554,11 +560,14 @@ void motorsTick() {
       motorPushCount[i] = 0;
       motorHandMoved[i] = true;
       motorRestCount[i] = 0;
+      motorStillSinceMs[i] = now;
     }
 
-    // Being moved by hand: wait until it's held still, then hold it there.
-    motorRestCount[i] = moving ? 0 : motorRestCount[i] + 1;
-    if (motorRestCount[i] >= 3) {
+    // Being moved by hand: wait until it has been held still for HAND_ADAPT_MS,
+    // then hold it there. (Was 3 readings, ~0.7 s - so a plain HOLD of the arm
+    // already made it take the new angle. Now it needs a longer, deliberate pose.)
+    if (moving) motorStillSinceMs[i] = now;
+    if (now - motorStillSinceMs[i] >= HAND_ADAPT_MS) {
       // The goal is simply where you left it (the firmware's I term removes
       // gravity droop, so it stays put).
       motorsSendOneGoal(i, clampJoint(actual)); // past a limit by hand -> holds AT the limit
@@ -582,6 +591,7 @@ void motorsLiveReaderLoop() {
     if (!manipulationMode) {
       float[] loads = readAllMotorValues(READ_ALL_LOAD_HEADER, 10.0);
       if (loads != null) {
+        touchReadPeaks(); // firmware peak-hold since the last reading (TouchML.pde) - same frame as these loads
         motorLoadPct = loads;
         motorLoadSeq++;
       }

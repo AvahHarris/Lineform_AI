@@ -45,6 +45,17 @@ const byte CHECK_RECOVER_HEADER = 240; // + seq                   -> checks EVER
                                        //    codes: 0 ok, 1 torque was OFF -> restarted, 2 hardware error -> rebooted + restarted,
                                        //           3 not answering -> rebooted, back + restarted, 4 STILL not answering,
                                        //           5 restart failed, 6 torque 0% on purpose -> left off
+// PEAK-HOLD LOADS (2026-11-29) - read-only, for touch detection / recording.
+// Between commands the sketch reads ONE motor's Present Current at a time
+// (round robin, ~5 ms each at 57600 -> every motor ~18x per second) and keeps,
+// per motor, the highest load since the GUI last asked. A short tap that falls
+// between two GUI readings still shows up as a peak. Paused for
+// PEAK_QUIET_MS after every motion / torque / stiffness / hold command, so
+// animations and slider drags get the bus exactly as before.
+const byte PEAK_HEADER          = 235; // + seq                   -> framed reply: 11 x highest load since the last 234, % x10
+const byte PEAK_COUNT_HEADER    = 234; // + seq                   -> framed reply: 11 x (samples at/over the threshold) +
+                                       //    256 x (samples taken), each capped at 127, since the last 234 - then RESETS all peaks
+const byte PEAK_THRESHOLD_HEADER = 233; // + 0 + percent 0-100    -> sets the threshold counted by 234 (ACK, default 10%)
 
 // Framed replies (READ_ALL / READ_ALL_LOAD) so Processing can never mix up
 // which bytes belong to which motor, even if a reply arrives late:
@@ -251,6 +262,17 @@ int32_t motorPwmLimitRaw[NUM_MOTORS];     // the motor's PWM Limit (885 = 100% o
 // a command ever arrives, and the uptime shows whether the board restarted.
 uint16_t cmdCount[256];
 uint16_t cmdTimeouts = 0;
+
+// Peak-hold loads (see PEAK_HEADER).
+#ifndef PEAK_QUIET_MS
+  #define PEAK_QUIET_MS 300
+#endif
+int16_t peakLoadX10[NUM_MOTORS];      // highest |load| since the last 234, % x10
+uint8_t peakOver[NUM_MOTORS];         // samples at/over peakThresholdX10
+uint8_t peakSamples[NUM_MOTORS];      // samples taken
+int16_t peakThresholdX10 = 100;       // 10%
+uint8_t peakNext = 0;                 // round-robin motor for the next background read
+unsigned long lastMotionCmdMs = 0;    // last command without a reply (motion / torque / stiffness / hold)
 // Last TORQUE_LIMIT seen: raw id byte, raw percent byte, and what happened
 // (0 = applied, 1 = timed out waiting for its 2 data bytes, 2 = id not one of ours).
 int16_t lastTlId = -1, lastTlPct = -1, lastTlResult = -1;
@@ -328,6 +350,26 @@ int indexForId(int dxlId) {
     if (DXL_IDS[i] == dxlId) return i;
   }
   return -1;
+}
+
+// One load sample for motor i (raw Present Current, signed) -> peak-hold.
+void notePeak(int i, int32_t rc) {
+  if (rc > 32767) rc -= 65536;
+  float pct = motorCurrentLimitRaw[i] > 0 ? fabs((float)rc) * 100.0 / motorCurrentLimitRaw[i] : 0;
+  int16_t v = (int16_t)constrain(pct * 10.0, 0.0, 32000.0);
+  if (v > peakLoadX10[i]) peakLoadX10[i] = v;
+  if (v >= peakThresholdX10 && peakOver[i] < 127) peakOver[i]++;
+  if (peakSamples[i] < 127) peakSamples[i]++;
+}
+
+// Background: read ONE motor's current (between commands only).
+void peakSampleOne() {
+  if (millis() - lastMotionCmdMs < PEAK_QUIET_MS) return;
+  if (ACTIVE_MOTORS <= 0) return;
+  int i = peakNext;
+  peakNext = (peakNext + 1) % ACTIVE_MOTORS;
+  int32_t rc = dxl.readControlTableItem(ControlTableItem::PRESENT_CURRENT, DXL_IDS[i]);
+  if (dxl.getLastLibErrCode() == DXL_LIB_OK) notePeak(i, rc);
 }
 
 // Waits (briefly) for n bytes from Processing. Returns false on timeout so
@@ -697,7 +739,8 @@ int dataLenOf(byte h) {
     case STIFFNESS_HEADER:
     case TORQUE_LIMIT_HEADER:
     case SET_ONE_GOAL_HEADER:
-    case HOLD_HERE_HEADER:     return 2;
+    case HOLD_HERE_HEADER:
+    case PEAK_THRESHOLD_HEADER: return 2;
     case READ_POSITION_HEADER:
     case READ_ALL_HEADER:
     case READ_ALL_LOAD_HEADER:
@@ -710,7 +753,9 @@ int dataLenOf(byte h) {
     case CHECK_RECOVER_HEADER:
     case STATUS_HOLD_HEADER:
     case STATUS_MODEL_HEADER:
-    case STATUS_PGAIN_HEADER:  return 1;
+    case STATUS_PGAIN_HEADER:
+    case PEAK_HEADER:
+    case PEAK_COUNT_HEADER:    return 1;
     default:                   return -1;
   }
 }
@@ -732,7 +777,8 @@ void dropCommand(byte header) {
 }
 
 void loop() {
-  if (DEBUG_SERIAL.available() <= 0) return;
+  // Nothing to do: one background load sample (peak-hold, see PEAK_HEADER).
+  if (DEBUG_SERIAL.available() <= 0) { peakSampleOne(); return; }
 
   // Re-sync: anything that isn't a header is a leftover from a broken command.
   if (DEBUG_SERIAL.peek() < HEADER_MIN) { DEBUG_SERIAL.read(); cmdStray++; return; }
@@ -754,6 +800,7 @@ void loop() {
   if (c != (sum & 0x7F)) { cmdBadChecksum++; dropCommand(header); return; }
 
   if (cmdCount[header] < 65000) cmdCount[header]++;
+  if (!hasReply(header) && header != PEAK_THRESHOLD_HEADER) lastMotionCmdMs = millis();
   handleCommand(header, d);
   if (!hasReply(header)) DEBUG_SERIAL.write(ACK_BYTE); // done - GUI may send the next one
 }
@@ -905,6 +952,7 @@ void handleCommand(byte header, const byte d[]) {
       float raw = rc;
       float pct = motorCurrentLimitRaw[i] > 0 ? fabs(raw) * 100.0 / motorCurrentLimitRaw[i] : 0;
       values[i] = (int16_t)constrain(pct * 10.0, 0.0, 32000.0);
+      if (dxl.getLastLibErrCode() == DXL_LIB_OK) notePeak(i, rc < 0 ? rc + 65536 : rc); // also counts for the peak-hold
     }
     sendFrame(header, seq, values);
   }
@@ -962,6 +1010,26 @@ void handleCommand(byte header, const byte d[]) {
       }
     }
     sendFrame(header, seq, values);
+  }
+
+  // PEAK-HOLD LOADS (read-only). 235 = peaks, 234 = counts, then reset.
+  else if (header == PEAK_HEADER || header == PEAK_COUNT_HEADER) {
+    byte seq = d[0];
+    int16_t values[NUM_MOTORS];
+    for (int i = 0; i < NUM_MOTORS; i++) {
+      if (i >= ACTIVE_MOTORS) { values[i] = -1; continue; }
+      values[i] = (header == PEAK_HEADER) ? peakLoadX10[i]
+                : (int16_t)(peakOver[i] + 256 * peakSamples[i]); // both already capped at 127
+    }
+    sendFrame(header, seq, values);
+    if (header == PEAK_COUNT_HEADER) {
+      for (int i = 0; i < NUM_MOTORS; i++) { peakLoadX10[i] = 0; peakOver[i] = 0; peakSamples[i] = 0; }
+    }
+  }
+
+  // PEAK THRESHOLD - the load % counted by 234 (set by the GUI's touch threshold).
+  else if (header == PEAK_THRESHOLD_HEADER) {
+    peakThresholdX10 = (int16_t)(constrain(d[1], 0, 100) * 10);
   }
 
   // READ ALL POSITIONS - 11 x 2 bytes, base to tip (live angle sliders)

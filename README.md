@@ -11,6 +11,7 @@
 - `firmware/tools/` – one-time motor setup sketches (not the robot firmware; re-upload `lineform-ai.ino` afterwards):
   - `Set_Motor_ID/` – scan the bus and give ONE motor a new ID.
   - `Shift_Motor_IDs/` – shift every connected motor's ID by ±1. Starts in `DRY_RUN = true` (prints the plan only).
+- `ml/` – touch-state model side: `touch_model_server.py` receives the GUI's frames over local UDP and answers with the states (see `gui/Gui_3_0/TouchML.pde`).
 - `update_notes/` – dated notes of changes (one file per day, `YYYY-MM-DD.md`).
 - `docs/` – wiring, notes, photos.
 

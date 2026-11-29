@@ -6,6 +6,8 @@ openai_key.txt
 
 # Generated each run
 gui/Gui_3_0/logs/ai_debug_log.txt
+# Touch recordings (training data - can be large; keep them outside git)
+gui/Gui_3_0/logs/touch_*.csv
 *.log
 
 # OS / editor junk

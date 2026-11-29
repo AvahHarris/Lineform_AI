@@ -233,6 +233,8 @@ float drawInfoBox() {
     colors.add(color(255, 100, 220));
   }
 
+  touchInfoLines(texts, colors); // TAP / HOLD from motor loads (Touch.pde)
+
   if (texts.isEmpty()) return -1;
 
   pushStyle();

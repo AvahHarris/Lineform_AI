@@ -32,8 +32,8 @@ int serialNakCount = 0, serialAckTimeouts = 0;
 // Data bytes per header (-1 = unknown). Must match dataLenOf() in the firmware.
 int serialDataLen(int h) {
   if (h == 255) return MOTOR_COUNT;                    // all goals
-  if (h == 254 || h == 252 || h == 251 || h == 249 || h == 241) return 2;
-  if (h == 253 || h == 250 || h == 248 || (h >= 242 && h <= 247) || (h >= 237 && h <= 240)) return 1;
+  if (h == 254 || h == 252 || h == 251 || h == 249 || h == 241 || h == 233) return 2;   // 233 = peak threshold
+  if (h == 253 || h == 250 || h == 248 || (h >= 242 && h <= 247) || (h >= 237 && h <= 240) || h == 234 || h == 235) return 1; // 234/235 = peak-hold
   return -1;
 }
 

@@ -106,6 +106,17 @@ void loadLocalConfig() {
     if (c.hasKey("designer_candidates")) DESIGNER_CANDIDATES = constrain(c.getInt("designer_candidates"), 1, 2);
     if (c.hasKey("load_color_gain")) LOAD_COLOR_GAIN = constrain(c.getFloat("load_color_gain"), 1, LOAD_GAIN_MAX);
     if (c.hasKey("overload_confirm_readings")) OVERLOAD_CONFIRM_READINGS = max(1, c.getInt("overload_confirm_readings"));
+    if (c.hasKey("hand_adapt_ms")) HAND_ADAPT_MS = max(300, c.getInt("hand_adapt_ms"));
+    if (c.hasKey("touch_load_pct")) TOUCH_LOAD_PCT = max(1, c.getFloat("touch_load_pct"));
+    if (c.hasKey("touch_hold_ms")) TOUCH_HOLD_MS = max(100, c.getInt("touch_hold_ms"));
+    if (c.hasKey("swing_min_deg")) SWING_MIN_DEG = max(0.5, c.getFloat("swing_min_deg"));
+    if (c.hasKey("swing_window_ms")) SWING_WINDOW_MS = max(500, c.getInt("swing_window_ms"));
+    if (c.hasKey("swing_reversals")) SWING_REVERSALS = max(1, c.getInt("swing_reversals"));
+    if (c.hasKey("touch_classifier")) TOUCH_CLASSIFIER = c.getString("touch_classifier").trim().toLowerCase();
+    if (c.hasKey("model_port_out")) MODEL_PORT_OUT = c.getInt("model_port_out");
+    if (c.hasKey("model_port_in")) MODEL_PORT_IN = c.getInt("model_port_in");
+    if (c.hasKey("trial_ready_ms")) TRIAL_READY_MS = max(0, c.getInt("trial_ready_ms"));
+    if (c.hasKey("trial_ms")) TRIAL_MS = max(300, c.getInt("trial_ms"));
     println("local_config.json: " + ACTIVE_MOTORS + " active motors, base block "
       + (BASE_BLOCK_FIRST ? "before motor 1" : "after the last motor")
       + ", hand move > " + LIVE_FOLLOW_DEG + " deg for " + LIVE_FOLLOW_CONFIRM + " reading(s)"
@@ -170,11 +181,13 @@ synchronized void releaseMotorsOnExit() {
 }
 
 void exit() {
+  touchRecStop();
   releaseMotorsOnExit();
   super.exit();
 }
 
 void dispose() {
+  touchRecStop();
   releaseMotorsOnExit();
   super.dispose();
 }
@@ -1012,7 +1025,7 @@ void draw() {
   // Don't let dragging inside the GUI panel (sliders, buttons, prompt box)
   // also orbit the camera - PeasyCam only knows about raw mouse events, not
   // that ControlP5 controls are logically "on top" of the 3D scene.
-  cam.setActive(!cp5.isMouseOver() && !chatMouseOver() && !modesMouseOver() && !motorsViewMouseOver() && !noticeMouseOver() && !loadPanelMouseOver());
+  cam.setActive(!cp5.isMouseOver() && !chatMouseOver() && !modesMouseOver() && !motorsViewMouseOver() && !noticeMouseOver() && !loadPanelMouseOver() && !touchPanelMouseOver());
 
   motorsSyncStiffnessSliders(); // stiffness bars follow levels changed elsewhere (Motors.pde)
   motorsSyncRowColors();        // green = ON, red = OFF on the switches and row captions (Motors.pde)
@@ -1070,6 +1083,7 @@ void draw() {
     hudText(on ? "ON" : "OFF", POWER_X + POWER_W + 8, labelY);
   }
 
+  drawTouchPanel();         // touch recorder: REC + TAP / HOLD / SWING trials (TouchML.pde)
   drawLoadLegend();         // LOAD COLORS switch + color key for the 3D blocks (drawlineform3d.pde)
   drawChatPanel();
   drawManipulationHint();  // where Create Shape / Reset sit, in Manipulation mode
@@ -1099,6 +1113,7 @@ void mousePressed() {
   if (voiceMousePressed()) return;      // hold-to-talk mic button (Voice.pde)
   if (modesMousePressed()) return;      // Automation / Manipulation switch (Modes.pde)
   if (noticeMousePressed()) return;
+  if (touchPanelMousePressed()) return; // touch recorder panel (TouchML.pde)
   if (loadSwitchMousePressed()) return; // LOAD COLORS on/off (drawlineform3d.pde)     // click the warnings panel = clear it (Notices.pde)
   if (motorsViewMousePressed()) return; // per-row ANGLE | TORQUE | STIFF selector (Motors.pde)
 }
