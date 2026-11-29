@@ -471,6 +471,19 @@ void holdHere(int i) {
     }
     motorHoldGoalRaw[i] = goal;
     motorHoldGoalOk[i] = wrote;
+    // Motor already ON (the GUI keeping a hand-posed angle in Automation
+    // mode, 2026-11-29): restart its position controller. While the hand held
+    // it away from its old goal, the I term kept adding torque toward the OLD
+    // angle; a new goal alone keeps that torque, so after letting go the joint
+    // was pushed back a few degrees. A torque off/on clears it. The goal is
+    // already the present position and the motor is off for only a few ms
+    // (P/I gains, profile and limits are RAM settings that survive it).
+    // Leaving Manipulation mode the motors are already off: nothing changes.
+    if (wrote && dxl.readControlTableItem(ControlTableItem::TORQUE_ENABLE, id) == 1
+        && dxl.getLastLibErrCode() == DXL_LIB_OK) {
+      dxl.torqueOff(id);
+      dxl.torqueOn(id);
+    }
   } else {
     motorHoldGoalOk[i] = false; // position unknown: goal left as it was
   }
