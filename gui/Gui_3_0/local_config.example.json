@@ -15,6 +15,7 @@
   "model_port_in": 50556,
   "trial_ready_ms": 1500,
   "trial_ms": 2500,
+  "trial_hold_ms": 3500,
   "overload_trip_pct": 95,
   "overload_confirm_readings": 2,
   "twitch_guard": false,

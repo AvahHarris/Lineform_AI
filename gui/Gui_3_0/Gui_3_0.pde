@@ -117,6 +117,7 @@ void loadLocalConfig() {
     if (c.hasKey("model_port_in")) MODEL_PORT_IN = c.getInt("model_port_in");
     if (c.hasKey("trial_ready_ms")) TRIAL_READY_MS = max(0, c.getInt("trial_ready_ms"));
     if (c.hasKey("trial_ms")) TRIAL_MS = max(300, c.getInt("trial_ms"));
+    if (c.hasKey("trial_hold_ms")) TRIAL_HOLD_MS = max(300, c.getInt("trial_hold_ms"));
     println("local_config.json: " + ACTIVE_MOTORS + " active motors, base block "
       + (BASE_BLOCK_FIRST ? "before motor 1" : "after the last motor")
       + ", hand move > " + LIVE_FOLLOW_DEG + " deg for " + LIVE_FOLLOW_CONFIRM + " reading(s)"

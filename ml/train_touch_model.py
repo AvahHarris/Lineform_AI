@@ -71,12 +71,31 @@ def split_sessions(sessions, test_frac=0.2, seed=0):
 
 
 def make_set(sessions):
-    xs, ys = [], []
+    xs, ys, infos = [], [], []
     for df in sessions:
-        X, y, _ = tf.build_windows(df)
+        X, y, info = tf.build_windows(df)
         xs.append(X)
         ys.append(y)
-    return np.concatenate(xs), np.concatenate(ys)
+        infos += info
+    return np.concatenate(xs), np.concatenate(ys), infos
+
+
+def multi_touch_score(model, X, y, info, device):
+    """Frames where 2+ motors are touched at once: share where the model got
+    EVERY motor of that frame right (touched and untouched)."""
+    model.eval()
+    with torch.no_grad():
+        pred = model(torch.from_numpy(X).to(device)).argmax(1).cpu().numpy()
+    frames = {}
+    for k, inf in enumerate(info):
+        frames.setdefault((inf["session"], inf["end"]), []).append(k)
+    multi = [ks for ks in frames.values() if sum(y[k] != 0 for k in ks) >= 2]
+    if not multi:
+        return None
+    all_right = sum(all(pred[k] == y[k] for k in ks) for ks in multi)
+    touched_right = sum(all(pred[k] == y[k] for k in ks if y[k] != 0) for ks in multi)
+    return {"frames": len(multi), "every_motor_right": all_right / len(multi),
+            "touched_motors_right": touched_right / len(multi)}
 
 
 def evaluate(model, X, y, device):
@@ -91,12 +110,17 @@ def evaluate(model, X, y, device):
     precision = {tf.LABELS[i]: (cm[i, i] / cm[:, i].sum() if cm[:, i].sum() else None) for i in range(n)}
     present = [i for i in range(n) if cm[i].sum()]
     balanced = float(np.mean([cm[i, i] / cm[i].sum() for i in present])) if present else 0.0
-    return {"accuracy": float((pred == y).mean()), "balanced_accuracy": balanced,
+    f1s = []
+    for i in present:
+        p_, r_ = (cm[i, i] / cm[:, i].sum() if cm[:, i].sum() else 0.0), cm[i, i] / cm[i].sum()
+        f1s.append(2 * p_ * r_ / (p_ + r_) if p_ + r_ else 0.0)
+    macro_f1 = float(np.mean(f1s)) if f1s else 0.0
+    return {"accuracy": float((pred == y).mean()), "balanced_accuracy": balanced, "macro_f1": macro_f1,
             "recall": recall, "precision": precision, "confusion": cm.tolist()}
 
 
 def print_report(name, r):
-    print(f"\n{name}: accuracy {r['accuracy']:.3f}, balanced accuracy {r['balanced_accuracy']:.3f}")
+    print(f"\n{name}: accuracy {r['accuracy']:.3f}, balanced accuracy {r['balanced_accuracy']:.3f}, macro F1 {r['macro_f1']:.3f}")
     print("  " + " " * 8 + "".join(f"{l:>8s}" for l in tf.LABELS) + "   <- predicted")
     for i, row in enumerate(r["confusion"]):
         print(f"  {tf.LABELS[i]:>8s}" + "".join(f"{v:8d}" for v in row))
@@ -116,6 +140,12 @@ def main():
     ap.add_argument("--hidden", type=int, default=64)
     ap.add_argument("--name", default=None, help="model name (default: touch_<date>_<time>)")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--select", choices=["f1", "recall"], default="f1",
+                    help="which epoch to keep: 'f1' = best balance of found vs false alarms (default), "
+                         "'recall' = finds the most touches (more false alarms)")
+    ap.add_argument("--class-weight-power", type=float, default=0.5,
+                    help="how strongly rare classes are weighted: 1 = fully balanced (finds more, more false alarms), "
+                         "0 = not at all (default 0.5)")
     args = ap.parse_args()
 
     random.seed(args.seed); np.random.seed(args.seed); torch.manual_seed(args.seed)
@@ -131,8 +161,8 @@ def main():
     print(f"{len(sessions)} session(s), {sum(len(s) for s in sessions)} frames")
 
     train_s, test_s, how = split_sessions(sessions, seed=args.seed)
-    X_tr, y_tr = make_set(train_s)
-    X_te, y_te = make_set(test_s)
+    X_tr, y_tr, info_tr = make_set(train_s)
+    X_te, y_te, info_te = make_set(test_s)
     print(f"windows: {len(X_tr)} for training, {len(X_te)} for testing ({how})")
     for name, y in (("train", y_tr), ("test", y_te)):
         counts = np.bincount(y, minlength=len(tf.LABELS))
@@ -150,7 +180,7 @@ def main():
     model = TouchNet(tf.N_FEATURES, hidden=args.hidden).to(device)
     # NONE is far more common than the rest: weight the classes so the rare ones count
     counts = np.bincount(y_tr, minlength=len(tf.LABELS)).astype(np.float32)
-    weights = np.where(counts > 0, counts.sum() / np.maximum(counts, 1) / len(tf.LABELS), 0.0)
+    weights = np.where(counts > 0, counts.sum() / np.maximum(counts, 1) / len(tf.LABELS), 0.0) ** args.class_weight_power
     loss_fn = nn.CrossEntropyLoss(weight=torch.tensor(weights, dtype=torch.float32, device=device))
     opt = torch.optim.Adam(model.parameters(), lr=args.lr)
 
@@ -169,17 +199,23 @@ def main():
             opt.step()
             total += loss.item() * len(idx)
         r = evaluate(model, X_te_n, y_te, device)
-        if r["balanced_accuracy"] > best:
-            best, best_epoch = r["balanced_accuracy"], epoch
+        score = r["macro_f1"] if args.select == "f1" else r["balanced_accuracy"]
+        if score > best:
+            best, best_epoch = score, epoch
             best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
         if epoch == 1 or epoch % 5 == 0 or epoch == args.epochs:
-            print(f"epoch {epoch:3d}: train loss {total / len(Xt):.3f}, test balanced accuracy {r['balanced_accuracy']:.3f}")
+            print(f"epoch {epoch:3d}: train loss {total / len(Xt):.3f}, test macro F1 {r['macro_f1']:.3f}, "
+                  f"balanced accuracy {r['balanced_accuracy']:.3f}")
 
     model.load_state_dict(best_state)
     result_train = evaluate(model, X_tr_n, y_tr, device)
     result_test = evaluate(model, X_te_n, y_te, device)
-    print(f"\nkept epoch {best_epoch} (best test balanced accuracy)")
+    multi = multi_touch_score(model, X_te_n, y_te, info_te, device)
+    print(f"\nkept epoch {best_epoch} (best test {'macro F1' if args.select == 'f1' else 'balanced accuracy'})")
     print_report("TEST (held-back data)", result_test)
+    if multi:
+        print(f"\nMULTI-TOUCH test frames (2+ motors at once): {multi['frames']}; every touched motor right in "
+              f"{multi['touched_motors_right']:.0%}, every motor (touched and untouched) right in {multi['every_motor_right']:.0%}")
 
     # save
     os.makedirs(MODEL_DIR, exist_ok=True)
@@ -197,11 +233,12 @@ def main():
         "window_frames": tf.WINDOW,
         "features": tf.FEATURES,
         "network": {"type": "GRU", "hidden": args.hidden},
-        "training": {"epochs": args.epochs, "kept_epoch": best_epoch, "lr": args.lr, "batch": args.batch, "seed": args.seed},
+        "training": {"epochs": args.epochs, "kept_epoch": best_epoch, "lr": args.lr, "batch": args.batch, "seed": args.seed,
+                     "class_weight_power": args.class_weight_power, "select": args.select},
         "data": {"patterns": patterns, "sessions": [s["session"].iloc[0] for s in sessions], "split": how,
                  "train_windows": int(len(X_tr)), "test_windows": int(len(X_te)),
                  "synthetic": any("synthetic" in p for p in patterns)},
-        "test": result_test, "train": result_train,
+        "test": result_test, "train": result_train, "test_multi_touch": multi,
         "torch_version": torch.__version__,
     }
     with open(os.path.join(MODEL_DIR, name + ".json"), "w") as fh:

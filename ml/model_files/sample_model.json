@@ -1,6 +1,6 @@
 {
   "name": "sample_model",
-  "created": "2026-12-16T12:51:37",
+  "created": "2026-12-16T16:39:34",
   "labels": [
     "NONE",
     "TAP",
@@ -33,6 +33,11 @@
     "above_dev",
     "above_dangle",
     "above_on",
+    "tipward_max_peak_rel",
+    "baseward_max_peak_rel",
+    "tipward_max_dangle",
+    "baseward_max_dangle",
+    "share_peak_rel",
     "anim",
     "drag",
     "motor_pos"
@@ -43,10 +48,12 @@
   },
   "training": {
     "epochs": 40,
-    "kept_epoch": 7,
+    "kept_epoch": 37,
     "lr": 0.002,
     "batch": 256,
-    "seed": 0
+    "seed": 0,
+    "class_weight_power": 0.5,
+    "select": "f1"
   },
   "data": {
     "patterns": [
@@ -56,93 +63,100 @@
       "touch_synthetic.csv"
     ],
     "split": "single session: last 20% in time held back",
-    "train_windows": 13673,
-    "test_windows": 3322,
+    "train_windows": 39182,
+    "test_windows": 9572,
     "synthetic": false
   },
   "test": {
-    "accuracy": 0.9855508729680915,
-    "balanced_accuracy": 0.9845182552025475,
+    "accuracy": 0.989657333890514,
+    "balanced_accuracy": 0.8774226463736757,
+    "macro_f1": 0.8586348996455442,
     "recall": {
-      "NONE": 0.985692068429238,
-      "TAP": 1.0,
-      "HOLD": 0.9523809523809523,
-      "SWING": 1.0
+      "NONE": 0.9937814945856117,
+      "TAP": 0.625,
+      "HOLD": 0.9090909090909091,
+      "SWING": 0.9818181818181818
     },
     "precision": {
-      "NONE": 0.999369284137496,
-      "TAP": 0.390625,
-      "HOLD": 1.0,
-      "SWING": 0.851063829787234
+      "NONE": 0.9955961331901182,
+      "TAP": 0.6024096385542169,
+      "HOLD": 0.819672131147541,
+      "SWING": 0.9473684210526315
     },
     "confusion": [
       [
-        3169,
-        39,
-        0,
-        7
+        9269,
+        33,
+        22,
+        3
       ],
       [
-        0,
-        25,
+        30,
+        50,
         0,
         0
       ],
       [
-        2,
+        10,
         0,
-        40,
+        100,
         0
       ],
       [
+        1,
         0,
         0,
-        0,
-        40
+        54
       ]
     ]
   },
   "train": {
-    "accuracy": 0.9881518320778176,
-    "balanced_accuracy": 0.973030142781597,
+    "accuracy": 0.9986728599867286,
+    "balanced_accuracy": 0.9996592398427261,
+    "macro_f1": 0.9813788275543103,
     "recall": {
-      "NONE": 0.9888947646747752,
-      "TAP": 0.9032258064516129,
+      "NONE": 0.9986369593709044,
+      "TAP": 1.0,
       "HOLD": 1.0,
       "SWING": 1.0
     },
     "precision": {
-      "NONE": 0.9988553987027852,
-      "TAP": 0.5204460966542751,
-      "HOLD": 1.0,
-      "SWING": 0.8741258741258742
+      "NONE": 1.0,
+      "TAP": 0.9107142857142857,
+      "HOLD": 0.954954954954955,
+      "SWING": 0.9919678714859438
     },
     "confusion": [
       [
-        13090,
-        129,
-        0,
-        18
+        38098,
+        25,
+        25,
+        2
       ],
       [
-        15,
-        140,
+        0,
+        255,
         0,
         0
       ],
       [
         0,
         0,
-        156,
+        530,
         0
       ],
       [
         0,
         0,
         0,
-        125
+        247
       ]
     ]
+  },
+  "test_multi_touch": {
+    "frames": 50,
+    "every_motor_right": 0.44,
+    "touched_motors_right": 0.46
   },
   "torch_version": "2.14.1+cu130"
 }

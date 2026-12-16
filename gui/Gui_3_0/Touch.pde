@@ -151,18 +151,28 @@ void touchRulesUpdate(TouchFrame f) {
 
 // One line for the info box (Theme.pde drawInfoBox()), while live loads come in.
 // Shows whatever the classifier slot says (rules or model).
+// Lists EVERY motor that isn't NONE, e.g. "TOUCH: HOLD m3, SWING m7", from the
+// per-motor states of whichever classifier is active (model or rules), so
+// several motors touched at once all show.
 void touchInfoLines(ArrayList<String> texts, ArrayList<Integer> colors) {
   if (manipulationMode || !serialConnected() || motorLoadPct == null) return;
   TouchClassifier c = touchActive();
-  String label = c.arm();
-  int m = c.armMotor();
-  String text = "TOUCH: " + label;
-  if (m >= 0) text += " - motor " + displayId(m + 2);
-  if (c == touchRules && label.equals("HOLD") && m >= 0) text += " (" + nf((millis() - touchStartMs[m]) / 1000.0, 1, 1) + " s)";
+  String list = "";
+  String strongest = "NONE";               // colour of the line: SWING > HOLD > TAP
+  int rank = 0;
+  for (int i = 0; i < MOTOR_COUNT; i++) {
+    if (!rowActive(i + 2)) continue;
+    String s = c.state(i);
+    if (s == null || s.equals("NONE")) continue;
+    list += (list.length() == 0 ? "" : ", ") + s + " m" + displayId(i + 2);
+    int r = s.equals("SWING") ? 3 : s.equals("HOLD") ? 2 : s.equals("TAP") ? 1 : 0;
+    if (r > rank) { rank = r; strongest = s; }
+  }
+  String text = "TOUCH: " + (list.length() == 0 ? "NONE" : list);
   text += "   [" + c.name() + (TOUCH_CLASSIFIER.equals("model") && c == touchRules ? " - model not answering" : "")
     + (c == touchRules ? ", load >= " + round(TOUCH_LOAD_PCT) + "%" : "") + "]";
   texts.add(text);
-  colors.add(label.equals("SWING") ? color(255, 90, 210)
-    : label.equals("HOLD") ? color(255, 170, 40)
-    : label.equals("TAP") ? color(255) : color(150, 160, 175));
+  colors.add(strongest.equals("SWING") ? color(255, 90, 210)
+    : strongest.equals("HOLD") ? color(255, 170, 40)
+    : strongest.equals("TAP") ? color(255) : color(150, 160, 175));
 }

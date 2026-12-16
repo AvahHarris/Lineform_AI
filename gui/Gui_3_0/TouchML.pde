@@ -25,7 +25,8 @@
 //     < MOTOR > selector under the buttons ("ANY" = not motor-specific); it is
 //     saved in the label_motor column. While recording, click TAP / HOLD / SWING
 //     for a PROMPTED TRIAL: "get ready" for TRIAL_READY_MS, then "<LABEL> NOW"
-//     for TRIAL_MS - those frames get that label (and a trial number); all
+//     for TRIAL_MS (TRIAL_HOLD_MS for HOLD - a hold lasts ~3 s) - those frames
+//     get that label (and a trial number); all
 //     other frames are labelled NONE, the ready phase "-" (leave it out of
 //     training). A short event like a tap is labelled as "this window
 //     contains a tap", not as one exact frame.
@@ -40,7 +41,10 @@ int MODEL_PORT_OUT = 50555;          // frames -> model ("model_port_out")
 int MODEL_PORT_IN = 50556;           // model -> answers ("model_port_in")
 final int MODEL_TIMEOUT_MS = 1000;
 int TRIAL_READY_MS = 1500;           // "trial_ready_ms"
-int TRIAL_MS = 2500;                 // "trial_ms"
+int TRIAL_MS = 2500;                 // action window for TAP / SWING ("trial_ms")
+int TRIAL_HOLD_MS = 3500;            // ... for HOLD: a hold lasts ~3 s ("trial_hold_ms")
+
+int trialMs(String label) { return "HOLD".equals(label) ? TRIAL_HOLD_MS : TRIAL_MS; }
 
 String[] TOUCH_STATES = { "NONE", "TAP", "HOLD", "SWING" };
 
@@ -267,7 +271,7 @@ String touchCurrentLabel(long now) {
   if (touchTrialLabel == null) return "NONE";
   long t = now - touchTrialStartMs;
   if (t < TRIAL_READY_MS) return "-";
-  if (t < TRIAL_READY_MS + TRIAL_MS) return touchTrialLabel;
+  if (t < TRIAL_READY_MS + trialMs(touchTrialLabel)) return touchTrialLabel;
   touchTrialLabel = null;
   println("Touch trial " + touchTrialNo + " done.");
   return "NONE";
@@ -277,7 +281,7 @@ void touchRecStart() {
   String name = "logs/touch_" + year() + nf(month(), 2) + nf(day(), 2) + "_" + nf(hour(), 2) + nf(minute(), 2) + nf(second(), 2) + ".csv";
   touchRecWriter = createWriter(sketchPath(name));
   StringBuilder h = new StringBuilder("pc_ms,trial,label,label_motor,rule_arm,rule_motor,model_arm,model_motor,manip,anim,drag,has_peak");
-  String[] cols = { "fitted", "angle", "goal", "load", "peak", "over", "samples", "torque", "on", "rule", "model" };
+  String[] cols = { "fitted", "angle", "goal", "load", "peak", "over", "samples", "torque", "on", "rule", "model", "label" };
   for (int i = 0; i < MOTOR_COUNT; i++) for (String c : cols) h.append(",m").append(displayId(i + 2)).append('_').append(c);
   touchRecWriter.println(h.toString());
   touchRecRows = 0;
@@ -307,10 +311,21 @@ void touchRecordFrame(TouchFrame f) {
     r.append(',').append(f.fitted[i] ? 1 : 0).append(',').append(f2(f.angle[i])).append(',').append(f2(f.goal[i]))
      .append(',').append(f1(f.load[i])).append(',').append(f1(f.peak[i])).append(',').append(f.over[i])
      .append(',').append(f.samples[i]).append(',').append(f.torque[i]).append(',').append(f.on[i] ? 1 : 0)
-     .append(',').append(touchRules.state(i)).append(',').append(m ? touchModel.state(i) : "");
+     .append(',').append(touchRules.state(i)).append(',').append(m ? touchModel.state(i) : "")
+     .append(',').append(touchMotorLabel(label, i));
   }
   touchRecWriter.println(r.toString());
   if (++touchRecRows % 40 == 0) touchRecWriter.flush();
+}
+
+// Per-motor label (m<id>_label): what THIS motor was doing in the trial. The
+// trial's motor gets the trial label, the others NONE; with MOTOR: ANY nobody
+// knows which motor, so every motor gets "?" (left out of training). "-" =
+// get-ready phase. Several motors per trial can be added here later.
+String touchMotorLabel(String label, int i) {
+  if (label.equals("NONE")) return "NONE";
+  if (touchTrialMotor < 0) return label.equals("-") ? "-" : "?";
+  return i == touchTrialMotor ? label : (label.equals("-") ? "-" : "NONE");
 }
 
 // Numbers with a '.' whatever the computer's language setting (CSV / JSON).
@@ -425,7 +440,7 @@ void drawTouchPanel() {
       status = "Trial " + touchTrialNo + ": get ready to " + touchTrialLabel + " " + touchMotorText(touchTrialMotor) + "...";
       fill(255, 220, 0);
     } else if (touchTrialLabel != null) {
-      float left = (TRIAL_READY_MS + TRIAL_MS - (now - touchTrialStartMs)) / 1000.0;
+      float left = (TRIAL_READY_MS + trialMs(touchTrialLabel) - (now - touchTrialStartMs)) / 1000.0;
       status = "Trial " + touchTrialNo + ": " + touchTrialLabel + " " + touchMotorText(touchTrialMotor) + " NOW  (" + nf(max(0, left), 1, 1) + " s)";
       fill(255, 170, 40);
     } else {
