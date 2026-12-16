@@ -1,0 +1,148 @@
+{
+  "name": "sample_model",
+  "created": "2026-12-16T12:51:37",
+  "labels": [
+    "NONE",
+    "TAP",
+    "HOLD",
+    "SWING"
+  ],
+  "window_frames": 10,
+  "features": [
+    "self_load",
+    "self_peak",
+    "self_load_rel",
+    "self_peak_rel",
+    "self_over_frac",
+    "self_dev",
+    "self_dangle",
+    "self_on",
+    "below_load",
+    "below_peak",
+    "below_load_rel",
+    "below_peak_rel",
+    "below_over_frac",
+    "below_dev",
+    "below_dangle",
+    "below_on",
+    "above_load",
+    "above_peak",
+    "above_load_rel",
+    "above_peak_rel",
+    "above_over_frac",
+    "above_dev",
+    "above_dangle",
+    "above_on",
+    "anim",
+    "drag",
+    "motor_pos"
+  ],
+  "network": {
+    "type": "GRU",
+    "hidden": 64
+  },
+  "training": {
+    "epochs": 40,
+    "kept_epoch": 7,
+    "lr": 0.002,
+    "batch": 256,
+    "seed": 0
+  },
+  "data": {
+    "patterns": [
+      "ml/sample_data/*.csv"
+    ],
+    "sessions": [
+      "touch_synthetic.csv"
+    ],
+    "split": "single session: last 20% in time held back",
+    "train_windows": 13673,
+    "test_windows": 3322,
+    "synthetic": false
+  },
+  "test": {
+    "accuracy": 0.9855508729680915,
+    "balanced_accuracy": 0.9845182552025475,
+    "recall": {
+      "NONE": 0.985692068429238,
+      "TAP": 1.0,
+      "HOLD": 0.9523809523809523,
+      "SWING": 1.0
+    },
+    "precision": {
+      "NONE": 0.999369284137496,
+      "TAP": 0.390625,
+      "HOLD": 1.0,
+      "SWING": 0.851063829787234
+    },
+    "confusion": [
+      [
+        3169,
+        39,
+        0,
+        7
+      ],
+      [
+        0,
+        25,
+        0,
+        0
+      ],
+      [
+        2,
+        0,
+        40,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        40
+      ]
+    ]
+  },
+  "train": {
+    "accuracy": 0.9881518320778176,
+    "balanced_accuracy": 0.973030142781597,
+    "recall": {
+      "NONE": 0.9888947646747752,
+      "TAP": 0.9032258064516129,
+      "HOLD": 1.0,
+      "SWING": 1.0
+    },
+    "precision": {
+      "NONE": 0.9988553987027852,
+      "TAP": 0.5204460966542751,
+      "HOLD": 1.0,
+      "SWING": 0.8741258741258742
+    },
+    "confusion": [
+      [
+        13090,
+        129,
+        0,
+        18
+      ],
+      [
+        15,
+        140,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        156,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        125
+      ]
+    ]
+  },
+  "torch_version": "2.14.1+cu130"
+}
