@@ -33,7 +33,7 @@ flowchart TD
     end
 
     CSV[("gui/Gui_3_0/logs/<br/>touch_date_time.csv<br/>one row per frame + label + label_motor")]
-    SRV["Model runner<br/>ml/touch_model_runner.py<br/>(local Python program)<br/>placeholder rule today"]
+    SRV["Model runner<br/>ml/touch_model_runner.py<br/>(local Python program)<br/>model set by MODEL_PATH"]
 
     M <-->|"bus"| BG
     M <-->|"bus"| RD
@@ -79,12 +79,11 @@ flowchart TD
 
     subgraph MODELS["C. ml/model_files/"]
         MF[("name.pt (PyTorch weights)<br/>+ name.json<br/>(labels, features, window, test results)")]
-        CUR["current.txt<br/>-> which version to use"]
     end
 
     subgraph LIVE["D. Live use (passive – no prompts)"]
         GUI2["GUI sends every frame<br/>(touch_classifier = model)"]
-        SRV2["Model runner<br/>touch_model_runner.py (local)<br/>keeps last 2 s of frames,<br/>same feature code -> model"]
+        SRV2["Model runner<br/>touch_model_runner.py (local)<br/>keeps last 10 frames (~2.4 s),<br/>same feature code -> model"]
         ANS["State per motor + whole arm<br/>NONE / TAP / HOLD / SWING"]
         SHOW["GUI shows it (info box);<br/>later: reactions, agents"]
         FB["Model runner stopped or silent > 1 s<br/>-> GUI falls back to the rules"]
@@ -95,8 +94,7 @@ flowchart TD
     LOGS --> LOAD
     SAMPLE -.->|"to test the pipeline"| LOAD
     TEST --> MF
-    MF --> CUR
-    CUR -->|"loaded at start"| SRV2
+    MF -->|"MODEL_PATH in the runner<br/>(relative path, loaded at start)"| SRV2
     SHOW -.->|"new recordings -> retrain -> touch_vN+1"| R1
 ```
 
@@ -107,4 +105,4 @@ flowchart TD
 - **Same frame everywhere.** The GUI builds one frame per reading and sends it to the rules, the model and the recorder. Training data and live input therefore have the same format.
 - **Labels are only needed for training.** The prompts (get ready / NOW) exist only to collect labelled data; the finished model detects interactions passively.
 - **Built:** `ml/train_touch_model.py` (PyTorch) trains and saves to `ml/model_files/`; `ml/touch_features.py` holds the shared feature code.
-- **Not built yet:** loading the saved model in `touch_model_runner.py` (it still uses the placeholder rule).
+- **Built:** `touch_model_runner.py` loads the model file set by `MODEL_PATH` at its top (a path relative to `ml/`, e.g. `model_files/sample_model.pt`; `--model` overrides it for one run), and falls back to a placeholder rule if there is none.

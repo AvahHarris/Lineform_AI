@@ -17,7 +17,7 @@ What it does
   5. Saves to ml/model_files/:
        <name>.pt     weights + network settings + input normalisation
        <name>.json   labels, features, window length, data used, test results
-       current.txt   the name of the newest model (what the runner should load)
+     To use it, set MODEL_PATH in touch_model_runner.py to "model_files/<name>.pt".
 """
 
 import argparse
@@ -206,9 +206,8 @@ def main():
     }
     with open(os.path.join(MODEL_DIR, name + ".json"), "w") as fh:
         json.dump(meta, fh, indent=2)
-    with open(os.path.join(MODEL_DIR, "current.txt"), "w") as fh:
-        fh.write(name + "\n")
-    print(f"\nsaved: {pt_path}\n       {os.path.join(MODEL_DIR, name + '.json')}\n       model_files/current.txt -> {name}")
+    print(f"\nsaved: {pt_path}\n       {os.path.join(MODEL_DIR, name + '.json')}")
+    print(f'To use it: set MODEL_PATH = "model_files/{name}.pt" in touch_model_runner.py')
 
 
 if __name__ == "__main__":
