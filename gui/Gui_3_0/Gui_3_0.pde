@@ -785,6 +785,7 @@ void layoutResponsiveGUI() {
   positionControl("Save Animation", SLIDER_X, buttonY + 120, 160, 36);
   positionControl("Load Animation", SLIDER_X + 170, buttonY + 120, 160, 36);
   layoutChatPanel();
+  touchLayoutPanel();
   // Camera distance is deliberately NOT changed on resize - perspective
   // already scales the scene with window height; shrinking the distance too
   // made the arm grow twice when maximized and reset zoom on every resize.
@@ -1007,6 +1008,7 @@ void setup() {
   // Shape Chat panel on the right (see Chat.pde) - the one place to ask
   // Claude for shapes and animations and keep refining them.
   setupChatPanel();
+  touchSetupPanel();   // MOTORS box of the touch recorder (TouchML.pde)
   setupVoice();
 
   layoutResponsiveGUI();
@@ -1127,6 +1129,7 @@ void mousePressed() {
 void keyPressed() {
   // Typing in the chat box must not nudge the hinge markers.
   if (chatInput != null && chatInput.isFocus()) return;
+  if (touchMotorsInputFocused()) return;   // typing in the recorder's MOTORS box
   float step = 1.0;
 
   if (key == CODED) {

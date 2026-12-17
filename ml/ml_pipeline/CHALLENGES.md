@@ -37,7 +37,7 @@ Terms used below:
 ### 5. Labels are rough
 - The recorder labels the whole 2.5 s action window, not the exact moment of contact. The model learns "this window contains a tap", which blurs timing.
 - Prompted trials ("TAP NOW") are unnatural: people act differently when told to.
-- **One motor per trial** for now. Touching another motor by accident teaches it as NONE. MOTOR: ANY trials can't be used per motor.
+- A trial can now name several motors (MOTORS box, e.g. `3, 7`), but all get the same interaction. Touching a motor that isn't listed teaches it as NONE. Trials with no motor (ANY) can't be used per motor.
 
 ### 6. Things that change the readings without a touch
 - Animations, slider drags, Create Shape, and the hand-move hold (which changes goals and briefly restarts motors).
@@ -62,7 +62,7 @@ Terms used below:
 | C2 | **How long is a tap / a hold?** | assumption now: tap ~1 s, hold ~3 s or more | Needs checking on real recordings. The recorder's trial length (2.5 s) and the window length should fit these. |
 | D | **Reading rate** | keep ~4 per second + peak-hold (now) / faster readings (the 1M bus was tried and reverted) | More data and better taps, against the stability of everything else. |
 | E | **How to label real data** | prompted trials (now) / free use + labelling afterwards from video / both | Prompted is quick but unnatural; video is realistic but slow to label. |
-| F | **Several motors per trial in the recorder** | add multi-motor selection / keep single-motor trials | Needed to record real multi-touch examples. |
+| F | **Different interactions on different motors in one trial** | now: several motors, one interaction (MOTORS box) / allow e.g. `HOLD 3, SWING 7` | Mixed trials would give more realistic multi-touch data, but are harder to perform on cue. |
 | G | **Categories** | NONE / TAP / HOLD / SWING (now) / add e.g. PRESS, STROKE, LIFT / merge some | More categories are more useful but need more data, and are harder to tell apart. |
 | H | **Arm setups to cover** | lying flat (assumed now) / also flipped / partly raised / held in the hand | Every setup the model should handle must appear in the recordings. |
 | I | **IMU** | where to mount it (base / tip / several), its rate, how it enters the frame | Should help a lot with taps and sliding; frames and the recorder need new columns, and old models must be retrained. |

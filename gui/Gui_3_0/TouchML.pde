@@ -21,10 +21,12 @@
 //     its answers).
 //
 //  3. RECORDER (panel at the top of the 3D view). REC writes every frame to
-//     logs/touch_<date>_<time>.csv. Pick the motor you will touch with the
-//     < MOTOR > selector under the buttons ("ANY" = not motor-specific); it is
-//     saved in the label_motor column. While recording, click TAP / HOLD / SWING
-//     for a PROMPTED TRIAL: "get ready" for TRIAL_READY_MS, then "<LABEL> NOW"
+//     logs/touch_<date>_<time>.csv. Type the motor(s) you will touch in the
+//     MOTORS box under the buttons - e.g. "5" or "3, 7" (commas or spaces;
+//     empty = ANY, "all" = every motor). The < > buttons beside it step through
+//     single motors and ANY as a shortcut (they write into the box). Every listed motor gets the trial's
+//     label in its m<id>_label column (label_motor = the first one). While
+//     recording, click TAP / HOLD / SWING for a PROMPTED TRIAL: "get ready" for TRIAL_READY_MS, then "<LABEL> NOW"
 //     for TRIAL_MS (TRIAL_HOLD_MS for HOLD - a hold lasts ~3 s) - those frames
 //     get that label (and a trial number); all
 //     other frames are labelled NONE, the ready phase "-" (leave it out of
@@ -262,8 +264,9 @@ PrintWriter touchRecWriter = null;
 int touchRecRows = 0;
 int touchTrialNo = 0;
 String touchTrialLabel = null;    // label of the running trial (null = none)
-int touchSelMotor = -1;           // motor picked in the panel (chain index, -1 = ANY)
-int touchTrialMotor = -1;         // motor of the running trial (fixed when it starts)
+Textfield touchMotorsInput;       // MOTORS box (motor IDs for the next trial)
+boolean[] touchTrialMotors = new boolean[MOTOR_COUNT]; // motors of the running trial (fixed when it starts)
+boolean touchTrialAny = true;     // no motor given: which motor is unknown
 long touchTrialStartMs = 0;
 
 // "-" = get-ready phase, a label during the trial window, NONE otherwise.
@@ -302,7 +305,7 @@ void touchRecordFrame(TouchFrame f) {
   String label = touchCurrentLabel(f.ms);
   boolean m = touchModel != null && touchModel.live();
   StringBuilder r = new StringBuilder();
-  int labelMotor = (label.equals("NONE") || touchTrialMotor < 0) ? -1 : displayId(touchTrialMotor + 2);
+  int labelMotor = label.equals("NONE") ? -1 : touchFirstMotorId(touchTrialMotors, touchTrialAny);
   r.append(f.ms).append(',').append(label.equals("NONE") ? 0 : touchTrialNo).append(',').append(label).append(',').append(labelMotor)
    .append(',').append(touchRules.arm()).append(',').append(touchRules.armMotor() >= 0 ? displayId(touchRules.armMotor() + 2) : -1)
    .append(',').append(m ? touchModel.arm() : "").append(',').append(m && touchModel.armMotor() >= 0 ? displayId(touchModel.armMotor() + 2) : -1)
@@ -318,14 +321,74 @@ void touchRecordFrame(TouchFrame f) {
   if (++touchRecRows % 40 == 0) touchRecWriter.flush();
 }
 
-// Per-motor label (m<id>_label): what THIS motor was doing in the trial. The
-// trial's motor gets the trial label, the others NONE; with MOTOR: ANY nobody
-// knows which motor, so every motor gets "?" (left out of training). "-" =
-// get-ready phase. Several motors per trial can be added here later.
+// Per-motor label (m<id>_label): what THIS motor was doing in the trial. Every
+// motor of the trial gets the trial label, the others NONE; with no motor
+// given (ANY) nobody knows which motor, so every motor gets "?" (left out of
+// training). "-" = get-ready phase.
 String touchMotorLabel(String label, int i) {
   if (label.equals("NONE")) return "NONE";
-  if (touchTrialMotor < 0) return label.equals("-") ? "-" : "?";
-  return i == touchTrialMotor ? label : (label.equals("-") ? "-" : "NONE");
+  if (label.equals("-")) return "-";
+  if (touchTrialAny) return "?";
+  return touchTrialMotors[i] ? label : "NONE";
+}
+
+// The MOTORS box -> which motors (chain index). Accepts "3, 7", "3 7", "3;7",
+// "all"; unknown numbers are ignored. Empty / nothing valid = ANY (all false).
+boolean[] touchParseMotors(String text) {
+  boolean[] sel = new boolean[MOTOR_COUNT];
+  if (text == null) return sel;
+  String t = text.trim().toLowerCase();
+  int n = min(ACTIVE_MOTORS, MOTOR_COUNT);
+  if (t.equals("all")) { for (int i = 0; i < n; i++) sel[i] = true; return sel; }
+  for (String part : t.split("[^0-9]+")) {
+    if (part.length() == 0) continue;
+    int id = Integer.parseInt(part);
+    for (int i = 0; i < n; i++) if (displayId(i + 2) == id) sel[i] = true;
+  }
+  return sel;
+}
+
+boolean touchNoneSelected(boolean[] sel) {
+  for (boolean b : sel) if (b) return false;
+  return true;
+}
+
+int touchFirstMotorId(boolean[] sel, boolean any) {
+  if (any) return -1;
+  for (int i = 0; i < MOTOR_COUNT; i++) if (sel[i]) return displayId(i + 2);
+  return -1;
+}
+
+String touchMotorText(boolean[] sel, boolean any) {
+  if (any) return "ANY motor";
+  String s = "";
+  int count = 0;
+  for (int i = 0; i < MOTOR_COUNT; i++) if (sel[i]) { s += (count++ == 0 ? "" : ", ") + displayId(i + 2); }
+  return (count == 1 ? "motor " : "motors ") + s;
+}
+
+String touchMotorsText() { return touchMotorsInput == null ? "" : touchMotorsInput.getText(); }
+
+boolean touchMotorsInputFocused() { return touchMotorsInput != null && touchMotorsInput.isFocus(); }
+
+// Created from setup() (after the chat panel); placed by touchLayoutPanel().
+void touchSetupPanel() {
+  touchMotorsInput = cp5.addTextfield("Touch Motors")
+    .setAutoClear(false)
+    .setLabel("");
+  touchMotorsInput.getCaptionLabel().setVisible(false);
+  touchMotorsInput.setColorBackground(color(32, 40, 66));
+  touchMotorsInput.setColorForeground(THEME_PANEL_EDGE);
+  touchMotorsInput.setColorActive(THEME_CYAN);
+  touchMotorsInput.setColorValueLabel(color(255));
+  touchMotorsInput.setColorCursor(THEME_CYAN);
+}
+
+// Called from layoutResponsiveGUI() whenever the window size changes.
+void touchLayoutPanel() {
+  if (touchMotorsInput == null) return;
+  positionControl("Touch Motors", trecBoxX(), TREC_Y2, trecBoxW(), TREC_H2);
+  touchMotorsInput.setFont(uiFont(max(10, round(17 * uiScale))));   // scaled with the window, like the chat box
 }
 
 // Numbers with a '.' whatever the computer's language setting (CSV / JSON).
@@ -336,9 +399,10 @@ void touchStartTrial(String label) {
   if (touchRecWriter == null) return;
   touchTrialNo++;
   touchTrialLabel = label;
-  touchTrialMotor = touchSelMotor;
+  touchTrialMotors = touchParseMotors(touchMotorsText());
+  touchTrialAny = touchNoneSelected(touchTrialMotors);
   touchTrialStartMs = millis();
-  println("Touch trial " + touchTrialNo + ": " + label + " on " + touchMotorText(touchTrialMotor) + " (get ready...)");
+  println("Touch trial " + touchTrialNo + ": " + label + " on " + touchMotorText(touchTrialMotors, touchTrialAny) + " (get ready...)");
 }
 
 // ---- panel: top of the 3D view, left of LOAD COLORS ----
@@ -348,11 +412,25 @@ final String[] TREC_LABELS = { "TAP", "HOLD", "SWING" };
 
 float trecBtnX(int k) { return TREC_X + TREC_REC_W + TREC_GAP + k * (TREC_BTN_W + TREC_GAP); }
 float trecRight() { return trecBtnX(TREC_LABELS.length) - TREC_GAP; }
-// second row: < MOTOR n >
-final float TREC_Y2 = TREC_Y + TREC_H + 4, TREC_ARROW_W = 28;
-float trecMotorTextX() { return TREC_X + TREC_ARROW_W + TREC_GAP; }
-float trecMotorTextW() { return trecRight() - TREC_X - 2 * (TREC_ARROW_W + TREC_GAP); }
+// second row: MOTORS  <  [ text box ]  >
+final float TREC_Y2 = TREC_Y + TREC_H + 4, TREC_H2 = 30, TREC_MOTORS_LABEL_W = 70, TREC_ARROW_W = 28;
+float trecPrevX() { return TREC_X + TREC_MOTORS_LABEL_W; }
 float trecNextX() { return trecRight() - TREC_ARROW_W; }
+float trecBoxX() { return trecPrevX() + TREC_ARROW_W + TREC_GAP; }
+float trecBoxW() { return trecNextX() - TREC_GAP - trecBoxX(); }
+
+// < / > : step through single motors and ANY, writing the result into the box.
+// Starts from the first motor in the box (several motors -> that one, then on).
+void touchStepMotor(int dir) {
+  int n = min(ACTIVE_MOTORS, MOTOR_COUNT);
+  boolean[] sel = touchParseMotors(touchMotorsText());
+  int cur = -1;                                   // -1 = ANY
+  for (int i = 0; i < MOTOR_COUNT; i++) if (sel[i]) { cur = i; break; }
+  int v = cur + dir;
+  if (v < -1) v = n - 1;
+  if (v > n - 1) v = -1;
+  if (touchMotorsInput != null) touchMotorsInput.setText(v < 0 ? "" : str(displayId(v + 2)));
+}
 
 boolean trecOverAt(float x, float w, float y) {
   return mouseX >= uiX(x) && mouseX <= uiX(x + w) && mouseY >= uiY(y) && mouseY <= uiY(y + TREC_H);
@@ -360,29 +438,24 @@ boolean trecOverAt(float x, float w, float y) {
 boolean trecOver(float x, float w) { return trecOverAt(x, w, TREC_Y); }
 
 boolean touchPanelMouseOver() {
-  return trecOver(TREC_X, trecRight() - TREC_X) || trecOverAt(TREC_X, trecRight() - TREC_X, TREC_Y2);
+  return trecOver(TREC_X, trecRight() - TREC_X)
+      || (mouseX >= uiX(TREC_X) && mouseX <= uiX(trecRight()) && mouseY >= uiY(TREC_Y2) && mouseY <= uiY(TREC_Y2 + TREC_H2));
 }
 
-String touchMotorText(int idx) { return idx < 0 ? "ANY motor" : "motor " + displayId(idx + 2); }
-
-// < / > : step through the fitted motors and ANY.
-void touchStepMotor(int dir) {
-  int n = min(ACTIVE_MOTORS, MOTOR_COUNT);
-  int v = touchSelMotor + dir;          // -1 = ANY, 0..n-1 = motors
-  if (v < -1) v = n - 1;
-  if (v > n - 1) v = -1;
-  touchSelMotor = v;
+boolean trecOverRow2(float x, float w) {
+  return mouseX >= uiX(x) && mouseX <= uiX(x + w) && mouseY >= uiY(TREC_Y2) && mouseY <= uiY(TREC_Y2 + TREC_H2);
 }
+
+
 
 // Called from mousePressed(). Returns true if the panel was clicked.
 boolean touchPanelMousePressed() {
+  if (trecOverRow2(trecPrevX(), TREC_ARROW_W)) { touchStepMotor(-1); return true; }
+  if (trecOverRow2(trecNextX(), TREC_ARROW_W)) { touchStepMotor(1); return true; }
   if (trecOver(TREC_X, TREC_REC_W)) {
     if (touchRecWriter == null) touchRecStart(); else touchRecStop();
     return true;
   }
-  if (trecOverAt(TREC_X, TREC_ARROW_W, TREC_Y2)) { touchStepMotor(-1); return true; }
-  if (trecOverAt(trecNextX(), TREC_ARROW_W, TREC_Y2)) { touchStepMotor(1); return true; }
-  if (trecOverAt(TREC_X, trecRight() - TREC_X, TREC_Y2)) return true; // the motor name itself
   for (int k = 0; k < TREC_LABELS.length; k++) {
     if (trecOver(trecBtnX(k), TREC_BTN_W)) {
       if (touchRecWriter == null) println("Touch: press REC first, then a label to start a trial.");
@@ -415,18 +488,19 @@ void drawTouchPanel() {
     fill(rec ? (running ? color(20) : THEME_TEXT) : THEME_MUTED);
     hudText(TREC_LABELS[k], x + TREC_BTN_W / 2.0, TREC_Y + TREC_H / 2.0);
   }
-  // motor selector: <  MOTOR 5  >
+  // MOTORS caption (the text box itself is a ControlP5 Textfield, drawn by cp5)
+  textAlign(LEFT, CENTER);
+  fill(THEME_TEXT);
+  hudText("MOTORS", TREC_X, TREC_Y2 + TREC_H2 / 2.0);
+  // < >  shortcut buttons on both sides of the box
+  textAlign(CENTER, CENTER);
   for (int side = 0; side < 2; side++) {
-    float x = side == 0 ? TREC_X : trecNextX();
-    fill(trecOverAt(x, TREC_ARROW_W, TREC_Y2) ? themeShade(THEME_CTRL_BG, 0.25) : THEME_CTRL_BG);
-    rect(uiX(x), uiY(TREC_Y2), TREC_ARROW_W * uiScale, TREC_H * uiScale, 6 * uiScale);
+    float x = side == 0 ? trecPrevX() : trecNextX();
+    fill(trecOverRow2(x, TREC_ARROW_W) ? themeShade(THEME_CTRL_BG, 0.25) : THEME_CTRL_BG);
+    rect(uiX(x), uiY(TREC_Y2), TREC_ARROW_W * uiScale, TREC_H2 * uiScale, 6 * uiScale);
     fill(THEME_TEXT);
-    hudText(side == 0 ? "<" : ">", x + TREC_ARROW_W / 2.0, TREC_Y2 + TREC_H / 2.0);
+    hudText(side == 0 ? "<" : ">", x + TREC_ARROW_W / 2.0, TREC_Y2 + TREC_H2 / 2.0);
   }
-  fill(THEME_CTRL_BG);
-  rect(uiX(trecMotorTextX()), uiY(TREC_Y2), trecMotorTextW() * uiScale, TREC_H * uiScale, 6 * uiScale);
-  fill(touchSelMotor < 0 ? THEME_MUTED : THEME_TEXT);
-  hudText(touchSelMotor < 0 ? "MOTOR: ANY" : "MOTOR " + displayId(touchSelMotor + 2), trecMotorTextX() + trecMotorTextW() / 2.0, TREC_Y2 + TREC_H / 2.0);
 
   // status line under the panel
   textFont(hudFont);
@@ -437,17 +511,19 @@ void drawTouchPanel() {
     long now = millis();
     String lab = touchTrialLabel == null ? "NONE" : touchCurrentLabel(now);
     if (touchTrialLabel != null && lab.equals("-")) {
-      status = "Trial " + touchTrialNo + ": get ready to " + touchTrialLabel + " " + touchMotorText(touchTrialMotor) + "...";
+      status = "Trial " + touchTrialNo + ": get ready to " + touchTrialLabel + " " + touchMotorText(touchTrialMotors, touchTrialAny) + "...";
       fill(255, 220, 0);
     } else if (touchTrialLabel != null) {
       float left = (TRIAL_READY_MS + trialMs(touchTrialLabel) - (now - touchTrialStartMs)) / 1000.0;
-      status = "Trial " + touchTrialNo + ": " + touchTrialLabel + " " + touchMotorText(touchTrialMotor) + " NOW  (" + nf(max(0, left), 1, 1) + " s)";
+      status = "Trial " + touchTrialNo + ": " + touchTrialLabel + " " + touchMotorText(touchTrialMotors, touchTrialAny) + " NOW  (" + nf(max(0, left), 1, 1) + " s)";
       fill(255, 170, 40);
     } else {
-      status = "Recording " + touchRecRows + " frames - click a label for a trial";
+      boolean[] next = touchParseMotors(touchMotorsText());
+      status = "Recording " + touchRecRows + " frames - next trial on " + touchMotorText(next, touchNoneSelected(next))
+        + " - click a label to start it";
       fill(THEME_MUTED);
     }
   }
-  if (status != null) hudText(status, TREC_X, TREC_Y2 + TREC_H + 4);
+  if (status != null) hudText(status, TREC_X, TREC_Y2 + TREC_H2 + 4);
   popStyle();
 }
